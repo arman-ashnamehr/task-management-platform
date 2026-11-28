@@ -5,6 +5,9 @@ import { notFound, redirect } from "next/navigation";
 import { getUserProject } from "@/features/projects/queries/get-user-project";
 import { getSession } from "@/lib/auth/session";
 
+import { getProjectMembers } from "@/features/projects/queries/get-project-members";
+import { getAvailableProjectMembers } from "@/features/projects/queries/get-available-projects-members";
+
 export const metadata: Metadata = {
   title: "Project",
 };
@@ -25,6 +28,17 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   }
 
   const { workspaceId, projectId } = await params;
+
+  const [members, availableMembers] = await Promise.all([
+    getProjectMembers({
+      projectId,
+      userId: session.user.id,
+    }),
+    getAvailableProjectMembers({
+      projectId,
+      userId: session.user.id,
+    }),
+  ]);
 
   //Authorization. Checks workspace membership and project access.
   const currentProject = await getUserProject({
