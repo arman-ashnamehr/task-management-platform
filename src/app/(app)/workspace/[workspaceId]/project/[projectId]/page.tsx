@@ -6,7 +6,10 @@ import { getUserProject } from "@/features/projects/queries/get-user-project";
 import { getSession } from "@/lib/auth/session";
 
 import { getProjectMembers } from "@/features/projects/queries/get-project-members";
-import { getAvailableProjectMembers } from "@/features/projects/queries/get-available-projects-members";
+import { getAvailableProjectMembers } from "@/features/projects/queries/get-available-project-members";
+
+import { ProjectMembersList } from "@/features/projects/components/project-members-list";
+import { AddProjectMemberForm } from "@/features/projects/components/add-project-member-form";
 
 export const metadata: Metadata = {
   title: "Project",
@@ -29,6 +32,22 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
 
   const { workspaceId, projectId } = await params;
 
+  //Authorization. Checks workspace membership and project access.
+  const currentProject = await getUserProject({
+    projectId,
+    userId: session.user.id,
+  });
+
+  if (!currentProject) {
+    notFound();
+  }
+
+  // Ensure the project actually belongs to the workspace in the URL.
+  if (currentProject.workspaceId !== workspaceId) {
+    notFound();
+  }
+
+  // Fetch membership data after authorization.
   const [members, availableMembers] = await Promise.all([
     getProjectMembers({
       projectId,
@@ -40,15 +59,14 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
     }),
   ]);
 
-  //Authorization. Checks workspace membership and project access.
-  const currentProject = await getUserProject({
-    projectId,
-    userId: session.user.id,
-  });
+  const isWorkspaceAdmin =
+    currentProject.workspaceRole === "OWNER" ||
+    currentProject.workspaceRole === "ADMIN";
 
-  if (!currentProject) {
-    notFound();
-  }
+  const canManageMembers =
+    isWorkspaceAdmin || currentProject.projectRole === "MANAGER";
+
+  const canAssignManager = isWorkspaceAdmin;
 
   // Ensure the project actually belongs to the workspace in the URL.
   if (currentProject.workspaceId !== workspaceId) {
@@ -104,13 +122,50 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         </div>
       </div>
 
+      {/* Project overview placeholder */}
       <div className="rounded-xl border border-dashed border-slate-700 px-6 py-12 text-center">
         <h2 className="font-semibold text-white">Project overview</h2>
+
         <p className="mt-2 text-sm text-slate-400">
           Tasks and project management features will be available here in
           upcoming milestones.
         </p>
       </div>
+
+      {/* Project membership management */}
+      <section className="space-y-6">
+        <div>
+          <h2 className="text-xl font-semibold text-white">Project Members</h2>
+
+          <p className="mt-1 text-sm text-slate-400">
+            Manage the people who can access this project.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+          <h3 className="mb-4 font-medium text-white">Current Members</h3>
+
+          <ProjectMembersList members={members} />
+        </div>
+
+        {canManageMembers && (
+          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+            <h3 className="mb-4 font-medium text-white">Add a Member</h3>
+
+            <AddProjectMemberForm
+              projectId={projectId}
+              availableMembers={availableMembers.map(
+                ({ userId, name, email }) => ({
+                  userId,
+                  name,
+                  email,
+                }),
+              )}
+              canAssignManager={canAssignManager}
+            />
+          </div>
+        )}
+      </section>
     </section>
   );
 }

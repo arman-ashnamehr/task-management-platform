@@ -29,7 +29,7 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     "**/*.mts",
-    "src/lib/db/schema/workspace.js"
+    "src/lib/db/schema/workspace.ts"
   ],
   "exclude": ["node_modules"]
 }

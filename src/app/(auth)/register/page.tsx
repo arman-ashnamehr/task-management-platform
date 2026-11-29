@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function RegisterPage() {
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900 p-8">
+    <>
       <RegisterForm />
       <div className="mt-8 text-sm text-slate-400">
         Already have an account?{" "}
@@ -19,6 +19,6 @@ export default function RegisterPage() {
           Sign in
         </Link>
       </div>
-    </section>
+    </>
   );
 }

@@ -19,7 +19,7 @@ export async function getWorkspaceProjects({
     return [];
   }
 
-  const gg = db
+  return db
     .select({
       id: project.id,
       workspaceId: project.workspaceId,
@@ -40,5 +40,4 @@ export async function getWorkspaceProjects({
       ),
     )
     .orderBy(desc(project.createdAt));
-  return gg;
 }
