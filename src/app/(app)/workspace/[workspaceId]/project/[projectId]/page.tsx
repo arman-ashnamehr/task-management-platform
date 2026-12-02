@@ -145,7 +145,13 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
           <h3 className="mb-4 font-medium text-white">Current Members</h3>
 
-          <ProjectMembersList members={members} />
+          <ProjectMembersList
+            projectId={projectId}
+            members={members}
+            canManageMembers={canManageMembers}
+            canRemoveManagers={canAssignManager}
+            canChangeRoles={isWorkspaceAdmin}
+          />
         </div>
 
         {canManageMembers && (

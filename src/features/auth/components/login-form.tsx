@@ -58,7 +58,7 @@ export function LoginForm() {
   }
 
   return (
-    <Card>
+    <Card className="p-5">
       <div className="mb-8">
         <h1 className="text-2xl font-semibold">Welcome back</h1>
 
