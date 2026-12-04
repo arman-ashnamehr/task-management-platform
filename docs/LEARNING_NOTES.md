@@ -2460,3 +2460,85 @@ The complete milestone was verified with:
 3. Server Actions are independent security boundaries.
 4. `router.refresh()` is useful when a successful mutation changes data rendered by Server Components.
 5. Component tests and integration tests serve different purposes and should complement one another.
+
+## Milestone 23.15.3 — Task Queries and Access Control
+
+### Objective
+
+Implement a server-side query for retrieving tasks belonging to a project while enforcing the existing project access-control rules.
+
+### Implementation
+
+Created `src/features/tasks/queries/get-project-tasks.ts`.
+
+The `getProjectTasks` function:
+
+1. Accepts a `projectId` and `userId`.
+2. Calls `getUserProject` to verify that the user can access the requested project.
+3. Returns `null` if the project does not exist or the user does not have access.
+4. Retrieves tasks scoped to the requested `projectId`.
+5. Uses a `LEFT JOIN` with the user table to retrieve assignee information without excluding unassigned tasks.
+6. Returns task details, including title, description, status, priority, assignee information, creator, due date, and timestamps.
+7. Orders tasks by creation date in descending order, with task ID as a secondary ordering key.
+
+### Important Design Decisions
+
+**Access control**
+
+Task visibility follows the existing project access policy:
+
+- Workspace OWNER and ADMIN have automatic project access.
+- Project MANAGER and MEMBER require explicit project membership.
+- Workspace members without project membership cannot retrieve project tasks.
+- Users outside the workspace cannot retrieve project tasks.
+
+**LEFT JOIN for assignee information**
+
+The assignee relationship is optional. An unassigned task must remain visible in the result.
+
+A `LEFT JOIN` ensures that tasks without an assignee are returned, with `assigneeId`, `assigneeName`, and `assigneeImage` set to `null`.
+
+**Return-value semantics**
+
+- `null`: The project does not exist or the user cannot access it.
+- `[]`: The user can access the project, but it contains no tasks.
+- A non-empty array: The user can access the project and tasks exist.
+
+This distinction allows the UI to differentiate between an inaccessible project and an accessible project with no tasks.
+
+### Integration Tests
+
+Created `src/features/tasks/queries/get-project-tasks.integration.test.ts`.
+
+The integration tests verify:
+
+- OWNER, ADMIN, MANAGER, and MEMBER access.
+- Access denial for workspace members without project membership.
+- Access denial for users outside the workspace.
+- Handling of nonexistent and invalid project IDs.
+- Retrieval of task details and assignee information.
+- Preservation of unassigned tasks.
+- Isolation between projects.
+- Empty-array behavior for projects without tasks.
+
+### Verification
+
+Executed:
+
+`npm run test:integration`
+
+**Result:** All integration tests passed.
+
+### Key Takeaways
+
+- Authorization must be enforced in server-side data-access functions, not only in protected pages or layouts.
+- Queries must be scoped to the resource being accessed.
+- SQL join type matters when relationships are optional.
+- `null` and an empty collection represent different application states and should not be treated interchangeably.
+- PostgreSQL integration tests validate actual database behavior, including joins and relational constraints.
+
+### Files
+
+- `src/features/tasks/queries/get-project-tasks.ts`
+- `src/features/tasks/queries/get-project-tasks.integration.test.ts`
+- `docs/LEARNING_NOTES.md`
