@@ -2331,3 +2331,132 @@ When the Task model is implemented, removing a project member may also require u
 - [x] Unit tests
 - [x] Verification
 - [x] Commit and push
+
+## Milestone 23.14.6 — Change Project Member Role
+
+### Objective
+
+Implement a secure Server Action that allows authorized workspace administrators to change an existing project member's role.
+
+### Implementation
+
+Created:
+
+`src/features/projects/actions/update-project-member-role.ts`
+
+The action follows this sequence:
+
+1. Authenticate the current user using `getSession()`.
+2. Validate the project ID and target user ID.
+3. Validate the requested role (`MANAGER` or `MEMBER`).
+4. Retrieve the project and verify that the actor has access.
+5. Check workspace-level permissions.
+6. Update the target project membership.
+7. Return a typed result indicating success or failure.
+
+### Authorization policy
+
+Only workspace `OWNER` and `ADMIN` can change project member roles.
+
+Project `MANAGER` and `MEMBER` cannot change roles.
+
+This prevents project managers from promoting other users to manager.
+
+### Important concepts
+
+- Authentication and authorization are separate responsibilities.
+- A valid project ID does not prove that a user can modify that project.
+- Server Actions must enforce authorization independently of the UI.
+- Returning updated data from a database mutation helps confirm whether the operation actually affected a record.
+- Generic error messages prevent exposing internal database details to clients.
+
+### Testing
+
+Unit tests cover authentication, invalid input, unauthorized users, successful role changes, missing memberships, and database errors.
+
+---
+
+## Milestone 23.14.7 — Project Membership Management UI
+
+### Objective
+
+Build the user interface for managing project memberships, connecting the existing Server Actions and queries to interactive React components.
+
+### Components implemented
+
+- `project-members-list.tsx`
+- `add-project-member-form.tsx`
+- `remove-project-member-button.tsx`
+- `update-project-member-role-control.tsx`
+
+### Adding members
+
+The add-member form allows authorized users to select an existing workspace member and add them to a project.
+
+The available role options depend on the actor's permissions:
+
+- Workspace OWNER/ADMIN can assign MEMBER or MANAGER.
+- Project MANAGER can assign MEMBER only.
+
+The form uses `useActionState` to handle the Server Action result and pending state.
+
+### Removing members
+
+The remove-member button:
+
+- Requests confirmation using `window.confirm()`.
+- Calls `removeProjectMemberAction`.
+- Uses `useTransition` to represent the pending operation.
+- Refreshes the page after successful removal.
+- Displays errors when the operation fails.
+
+A project manager can remove project members with the MEMBER role, but cannot remove MANAGERs.
+
+Removing a project membership does not delete the user's account or workspace membership.
+
+### Changing roles
+
+The role-control component provides a dropdown and Update button.
+
+Important concepts:
+
+- `currentRole` represents the role received from the server.
+- `requestedRole` represents the user's current dropdown selection.
+- `hasRoleChanged` prevents unnecessary database requests.
+- `useTransition` tracks the pending update.
+- `router.refresh()` requests updated Server Component data after success.
+
+Only workspace OWNER/ADMIN can see role-management controls.
+
+### Permission-based UI
+
+The UI uses server-derived permission props to decide which controls should be displayed.
+
+However, hiding a control is not authorization. The corresponding Server Action must independently verify permissions.
+
+### Testing
+
+Component tests verify:
+
+- The Update button is initially disabled.
+- Selecting a different role enables the button.
+- Successful updates call the Server Action and refresh the page.
+- Returned errors are displayed.
+- Unexpected exceptions produce a generic error message.
+
+The complete milestone was verified with:
+
+- Unit tests
+- Component tests
+- PostgreSQL integration tests
+- ESLint
+- Production build
+- Manual role and permission testing
+
+### Architectural lessons
+
+1. Server Components can fetch and authorize data before passing it to Client Components.
+2. Client Components should handle interaction and local UI state, not become the source of authorization truth.
+3. Server Actions are independent security boundaries.
+4. `router.refresh()` is useful when a successful mutation changes data rendered by Server Components.
+5. Component tests and integration tests serve different purposes and should complement one another.
