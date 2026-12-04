@@ -2542,3 +2542,32 @@ Executed:
 - `src/features/tasks/queries/get-project-tasks.ts`
 - `src/features/tasks/queries/get-project-tasks.integration.test.ts`
 - `docs/LEARNING_NOTES.md`
+
+## Milestone 23.15.4 — Task Creation Server Action
+
+### Implemented
+
+- Implemented `createTaskAction` as a Next.js Server Action.
+- Added authentication and project ID validation.
+- Validated submitted task data using the existing Zod schema.
+- Verified that the current user has access to the target project.
+- Added assignee authorization:
+  - Assignees must belong to the project's workspace.
+  - Regular workspace members must also have explicit project membership.
+  - Workspace owners and administrators receive an explicit project membership record when assigned, if one does not already exist.
+- Created the task and handled the assignee relationship within a database transaction.
+- Added unit tests covering authentication, validation, project access, assignee authorization, successful creation, and error handling.
+
+### Important Engineering Decisions
+
+- The authenticated user's ID is used as `createdById`; it is never accepted from client input.
+- The server independently validates project access and assignee eligibility.
+- `onConflictDoNothing` prevents duplicate project membership records during concurrent assignment attempts.
+- Existing project membership roles are preserved when assigning workspace owners or administrators.
+- Task creation and the optional project membership insertion share one database transaction.
+
+### Testing
+
+- Task creation Server Action unit tests passed.
+- These tests exercise the action's control flow using mocked database operations.
+- PostgreSQL integration testing is still needed to verify real database constraints and transaction rollback behavior.
