@@ -234,10 +234,8 @@ export async function removeWorkspaceMemberAction(
     });
 
     return result;
-  } catch {
-    return {
-      success: false,
-      message: "We couldn't remove this workspace member. Please try again.",
-    };
+  } catch (error) {
+    console.error("removeWorkspaceMemberAction test error:", error);
+    throw error;
   }
 }
