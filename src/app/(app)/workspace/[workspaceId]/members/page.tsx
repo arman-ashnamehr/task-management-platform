@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { getWorkspaceMembers } from "@/features/workspaces/queries/get-workspace-members";
 import { getUserWorkspace } from "@/features/workspaces/queries/get-user-workspace";
 import { getSession } from "@/lib/auth/session";
+import { AddWorkspaceMemberForm } from "@/features/workspaces/components/add-workspace-member-form";
 
 export const metadata: Metadata = {
   title: "Workspace Members",
@@ -65,7 +66,24 @@ export default async function WorkspaceMembersPage({
           </p>
         </div>
       </div>
+      {(currentWorkspace.role === "OWNER" ||
+        currentWorkspace.role === "ADMIN") && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+          <div className="mb-5">
+            <h2 className="font-semibold text-white">Add a workspace member</h2>
 
+            <p className="mt-1 text-sm text-slate-400">
+              Add someone who already has a TaskFlow account using their email
+              address.
+            </p>
+          </div>
+
+          <AddWorkspaceMemberForm
+            workspaceId={workspaceId}
+            canAssignAdmin={currentWorkspace.role === "OWNER"}
+          />
+        </div>
+      )}
       <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
         <div className="mb-5 flex items-center justify-between">
           <h2 className="font-semibold text-white">Members</h2>
