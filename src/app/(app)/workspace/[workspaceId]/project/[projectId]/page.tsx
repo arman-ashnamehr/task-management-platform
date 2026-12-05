@@ -2,14 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { getUserProject } from "@/features/projects/queries/get-user-project";
-import { getSession } from "@/lib/auth/session";
-
-import { getProjectMembers } from "@/features/projects/queries/get-project-members";
-import { getAvailableProjectMembers } from "@/features/projects/queries/get-available-project-members";
-
-import { ProjectMembersList } from "@/features/projects/components/project-members-list";
 import { AddProjectMemberForm } from "@/features/projects/components/add-project-member-form";
+import { ProjectMembersList } from "@/features/projects/components/project-members-list";
+import { getAvailableProjectMembers } from "@/features/projects/queries/get-available-project-members";
+import { getProjectMembers } from "@/features/projects/queries/get-project-members";
+import { getUserProject } from "@/features/projects/queries/get-user-project";
+
+import { CreateTaskForm } from "@/features/tasks/components/create-task-form";
+import { ProjectTasksList } from "@/features/tasks/components/project-tasks-list";
+import { getProjectTaskAssignees } from "@/features/tasks/queries/get-project-task-assignees";
+import { getProjectTasks } from "@/features/tasks/queries/get-project-tasks";
+
+import { getSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "Project",
@@ -23,7 +27,6 @@ type ProjectPageProps = {
 };
 
 export default async function ProjectPage({ params }: ProjectPageProps) {
-  //Authentication. identifies the sign-in user.
   const session = await getSession();
 
   if (!session) {
@@ -32,32 +35,39 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
 
   const { workspaceId, projectId } = await params;
 
-  //Authorization. Checks workspace membership and project access.
-  const currentProject = await getUserProject({
-    projectId,
-    userId: session.user.id,
-  });
+  // These queries are independent, so start them concurrently.
+  const [currentProject, members, availableMembers, tasks, taskAssignees] =
+    await Promise.all([
+      getUserProject({
+        projectId,
+        userId: session.user.id,
+      }),
+      getProjectMembers({
+        projectId,
+        userId: session.user.id,
+      }),
+      getAvailableProjectMembers({
+        projectId,
+        userId: session.user.id,
+      }),
+      getProjectTasks({
+        projectId,
+        userId: session.user.id,
+      }),
+      getProjectTaskAssignees({
+        projectId,
+        userId: session.user.id,
+      }),
+    ]);
 
-  if (!currentProject) {
+  if (!currentProject || tasks === null) {
     notFound();
   }
 
-  // Ensure the project actually belongs to the workspace in the URL.
+  // Prevent a valid project from being accessed through the wrong workspace URL.
   if (currentProject.workspaceId !== workspaceId) {
     notFound();
   }
-
-  // Fetch membership data after authorization.
-  const [members, availableMembers] = await Promise.all([
-    getProjectMembers({
-      projectId,
-      userId: session.user.id,
-    }),
-    getAvailableProjectMembers({
-      projectId,
-      userId: session.user.id,
-    }),
-  ]);
 
   const isWorkspaceAdmin =
     currentProject.workspaceRole === "OWNER" ||
@@ -66,18 +76,8 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   const canManageMembers =
     isWorkspaceAdmin || currentProject.projectRole === "MANAGER";
 
-  const canAssignManager = isWorkspaceAdmin;
-
-  // Ensure the project actually belongs to the workspace in the URL.
-  if (currentProject.workspaceId !== workspaceId) {
-    notFound();
-  }
-
   const accessRole =
-    (
-      currentProject.workspaceRole === "OWNER" ||
-      currentProject.workspaceRole === "ADMIN"
-    ) ?
+    isWorkspaceAdmin ?
       `Workspace ${currentProject.workspaceRole}`
     : `Project ${currentProject.projectRole}`;
 
@@ -122,15 +122,41 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
         </div>
       </div>
 
-      {/* Project overview placeholder */}
-      <div className="rounded-xl border border-dashed border-slate-700 px-6 py-12 text-center">
-        <h2 className="font-semibold text-white">Project overview</h2>
+      {/* Task management */}
+      <section className="space-y-6">
+        <div>
+          <h2 className="text-xl font-semibold text-white">Tasks</h2>
 
-        <p className="mt-2 text-sm text-slate-400">
-          Tasks and project management features will be available here in
-          upcoming milestones.
-        </p>
-      </div>
+          <p className="mt-1 text-sm text-slate-400">
+            Create tasks and track the work in this project.
+          </p>
+        </div>
+
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
+          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+            <h3 className="mb-2 font-semibold text-white">Project tasks</h3>
+
+            <ProjectTasksList tasks={tasks} />
+          </div>
+
+          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
+            <h3 className="mb-2 font-semibold text-white">Create a task</h3>
+
+            <p className="mb-5 text-sm text-slate-400">
+              Add a task and optionally assign it to a project member.
+            </p>
+
+            <CreateTaskForm
+              projectId={projectId}
+              assignees={taskAssignees.map(({ userId, name, email }) => ({
+                userId,
+                name,
+                email,
+              }))}
+            />
+          </div>
+        </div>
+      </section>
 
       {/* Project membership management */}
       <section className="space-y-6">
@@ -149,7 +175,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
             projectId={projectId}
             members={members}
             canManageMembers={canManageMembers}
-            canRemoveManagers={canAssignManager}
+            canRemoveManagers={isWorkspaceAdmin}
             canChangeRoles={isWorkspaceAdmin}
           />
         </div>
@@ -167,7 +193,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
                   email,
                 }),
               )}
-              canAssignManager={canAssignManager}
+              canAssignManager={isWorkspaceAdmin}
             />
           </div>
         )}
