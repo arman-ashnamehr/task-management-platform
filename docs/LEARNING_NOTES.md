@@ -2571,3 +2571,353 @@ Executed:
 - Task creation Server Action unit tests passed.
 - These tests exercise the action's control flow using mocked database operations.
 - PostgreSQL integration testing is still needed to verify real database constraints and transaction rollback behavior.
+
+# Project Progress Update — December 5, 2026
+
+This section extends the original TaskFlow project continuity document. Preserve the earlier history and architectural decisions.
+
+## 1. Current project status
+
+TaskFlow has progressed beyond the original workspace foundation. The application now includes:
+
+- Workspace and project management.
+- Project-specific membership and role management.
+- Task creation and assignment.
+- Workspace membership management.
+- Authorization rules across workspace and project boundaries.
+- Unit tests and PostgreSQL integration tests for important workflows.
+
+The project continues to use a feature-oriented modular monolith architecture with Next.js App Router, TypeScript, PostgreSQL, Drizzle ORM, Better Auth, Vitest, React Testing Library, and Playwright.
+
+## 2. Work completed since the previous update
+
+### Project membership
+
+Implemented project membership functionality, including:
+
+- Adding existing workspace members to projects.
+- Project roles: MANAGER and MEMBER.
+- Updating project member roles.
+- Removing project members.
+- Enforcing workspace-level and project-level permissions.
+- Preventing regular project members from managing membership.
+
+### Task creation
+
+Implemented task creation with:
+
+- Task validation using Zod.
+- Server Action authentication and authorization.
+- Project-scoped task creation.
+- Task assignment to existing project members.
+- Workspace OWNER and ADMIN eligibility for assignment.
+- Automatic project membership creation for workspace administrators assigned to a task.
+- Preservation of an existing project membership role.
+- PostgreSQL integration tests covering database persistence and transaction rollback.
+
+### Workspace membership — Milestone 23.16
+
+Implemented the workspace membership management foundation.
+
+#### 23.16.1 — Retrieve workspace members
+
+Created:
+
+`src/features/workspaces/queries/get-workspace-members.ts`
+
+The query retrieves workspace members with their user information and workspace roles.
+
+Important distinction:
+
+- `null`: the workspace is inaccessible or does not exist.
+- `[]`: the workspace is accessible but has no members.
+
+#### 23.16.2 — Add existing registered users
+
+Created:
+
+`src/features/workspaces/actions/add-workspace-member.ts`
+
+Behavior:
+
+- Adds an existing registered user using their email address.
+- Normalizes email addresses by trimming whitespace and converting them to lowercase.
+- Allows OWNER to add ADMIN or MEMBER.
+- Allows ADMIN to add MEMBER only.
+- Prevents MEMBER from adding workspace members.
+- Uses a transaction and locks the workspace row.
+- Handles duplicate membership safely.
+
+Unregistered-user invitations are deferred until email integration is implemented.
+
+#### 23.16.3 — Update workspace member roles
+
+Created:
+
+`src/features/workspaces/actions/update-workspace-member-role.ts`
+
+Behavior:
+
+- Only workspace OWNER can change workspace roles.
+- Only ADMIN and MEMBER are valid target roles through this action.
+- A user cannot change their own role through this action.
+- An existing OWNER cannot be demoted through this action.
+- The action checks the actor's current database membership.
+
+#### 23.16.4 — Remove workspace members
+
+Created:
+
+`src/features/workspaces/actions/remove-workspace-member.ts`
+
+Behavior:
+
+- OWNER and ADMIN can remove members, subject to role restrictions.
+- ADMIN can remove MEMBER but cannot remove ADMIN or OWNER.
+- OWNER can remove ADMIN, MEMBER, and another OWNER if at least one OWNER remains.
+- Self-removal is rejected; a separate leave-workspace action may be introduced later.
+- Multiple workspace owners are supported.
+- The last workspace owner cannot be removed.
+
+Before deleting workspace membership, assigned tasks must be unassigned. Project memberships are then removed through the database cascade.
+
+#### Project member removal hardening
+
+Updated:
+
+`src/features/projects/actions/remove-project-member.ts`
+
+The action now uses transaction-based authorization and safely unassigns tasks before deleting project membership.
+
+Its unit tests were updated to reflect the transaction-based query sequence and database operations.
+
+The updated unit test was confirmed working by the developer.
+
+## 3. Workspace and project authorization rules
+
+Preserve these rules as the source of truth for future features.
+
+| Actor  | Workspace membership permissions                                                         |
+| ------ | ---------------------------------------------------------------------------------------- |
+| OWNER  | Add ADMIN/MEMBER, change eligible roles, remove members subject to last-owner protection |
+| ADMIN  | Add MEMBER, remove MEMBER                                                                |
+| MEMBER | Cannot manage workspace membership                                                       |
+
+Additional rules:
+
+- Only OWNER can grant or change ADMIN roles.
+- Multiple OWNER memberships are supported.
+- The last OWNER cannot be removed or demoted.
+- Ordinary add-member actions cannot grant OWNER.
+- Membership is the authorization source of truth.
+- A user must have a workspace membership before becoming a project member.
+
+Project-level rules:
+
+- Workspace OWNER and ADMIN have automatic project access.
+- Workspace MEMBER requires explicit project membership.
+- Project MANAGER can add or remove MEMBER, but cannot manage another MANAGER.
+- Project MEMBER cannot manage project membership.
+- Workspace OWNER and ADMIN can manage project membership.
+
+## 4. Important database integrity decisions
+
+### Task assignment and project membership
+
+The Task table uses a composite foreign key:
+
+`(projectId, assigneeId) → ProjectMember(projectId, userId)`
+
+This ensures that an assigned user must have project membership.
+
+Consequently:
+
+**Tasks must be unassigned before the corresponding project membership is deleted.**
+
+This rule applies to both project member removal and workspace member removal.
+
+### Workspace membership cascade
+
+Project membership references workspace membership through a composite foreign key.
+
+Removing workspace membership therefore cascades to the user's project memberships.
+
+The application must unassign the user's tasks across all projects in the workspace before deleting workspace membership.
+
+### Transaction and locking policy
+
+Workspace membership mutations use a transaction and lock the workspace row using `SELECT ... FOR UPDATE`.
+
+This serializes related membership operations and protects owner-count checks from concurrent membership changes.
+
+Future workspace membership mutations should follow the same locking convention.
+
+## 5. Engineering and security lessons learned
+
+### 5.1 Server Actions are public server boundaries
+
+A TypeScript function signature does not validate values received at runtime.
+
+For example:
+
+`targetUserId: string`
+
+does not guarantee that a caller actually sends a string.
+
+Server Actions must validate untrusted runtime inputs, including checking types before calling methods such as `.trim()`.
+
+This is especially important for Server Actions because they can be invoked independently of the UI.
+
+### 5.2 Authenticate and authorize every mutation independently
+
+A protected layout or page does not secure the Server Actions used by that page.
+
+Every mutation must independently:
+
+1. Authenticate the caller.
+2. Validate input.
+3. Retrieve current authorization information.
+4. Check permissions.
+5. Perform the mutation safely.
+
+### 5.3 Use database membership as the authorization source of truth
+
+Roles belong to workspace and project memberships, not to a user's global identity.
+
+Do not trust role information supplied by the client or assume that session data represents current membership permissions.
+
+Retrieve current membership information from the database when authorizing sensitive mutations.
+
+### 5.4 Database constraints are part of application security
+
+Application-level checks are useful, but database constraints protect relational integrity even when application code has a defect.
+
+Composite foreign keys can enforce relationships that ordinary single-column foreign keys cannot express.
+
+### 5.5 Understand deletion dependencies
+
+Deleting a membership can affect several related records.
+
+Before implementing deletion, identify:
+
+- Foreign-key dependencies.
+- Cascade behavior.
+- Records that must be updated first.
+- Whether the operation must be transactional.
+
+Task unassignment before membership deletion is an example of this dependency analysis.
+
+### 5.6 Row-level locking protects concurrent operations
+
+A transaction alone does not automatically prevent every race condition.
+
+When multiple operations depend on shared state, such as the number of workspace owners, lock the relevant workspace row before checking and modifying membership.
+
+All related mutations should follow the same locking convention.
+
+### 5.7 Distinguish unit tests from integration tests
+
+**Unit tests:**
+
+- Mock database operations and authentication.
+- Verify action behavior, permissions, validation, and returned results.
+- Run quickly without requiring real database persistence.
+
+**PostgreSQL integration tests:**
+
+- Use a real PostgreSQL test database.
+- Mock authentication only.
+- Verify foreign keys, cascade behavior, transaction rollback, and persisted data.
+- Use unique test fixtures.
+- Clean up test records after execution.
+
+Do not assume that a unit test proves database integrity.
+
+### 5.8 Never weaken tenant isolation to fix a visibility issue
+
+A user should see a workspace only when a corresponding workspace membership exists.
+
+Do not weaken `get-user-workspaces.ts` or other tenant-scoped queries to make workspaces visible to users who are not members.
+
+Fix membership relationships rather than bypassing authorization.
+
+### 5.9 Test authorization boundaries, not just successful scenarios
+
+A good permission test suite should include:
+
+- Unauthenticated users.
+- Users outside the workspace.
+- Workspace MEMBER.
+- Workspace ADMIN.
+- Workspace OWNER.
+- Project MEMBER.
+- Project MANAGER.
+- Missing target membership.
+- Invalid input.
+- Duplicate membership.
+- Concurrent or transactional edge cases where appropriate.
+
+Testing denied operations is as important as testing successful ones.
+
+## 6. Git checkpoint
+
+The workspace membership implementation was committed and pushed to GitHub.
+
+Commit:
+
+`feat(workspaces): implement workspace membership management`
+
+The commit includes the main workspace membership functionality and related project member removal improvements.
+
+The developer confirmed that the commit and push completed successfully.
+
+## 7. Verification status
+
+The developer confirmed:
+
+- Earlier workspace membership actions passed linting.
+- Earlier workspace membership actions passed TypeScript checks.
+- The revised project member removal unit test works.
+
+The runtime validation hardening for unexpected non-string Server Action arguments was proposed after the commit. Its application and verification are still pending.
+
+Do not mark those proposed changes as completed until the developer confirms them.
+
+## 8. Current next milestone
+
+### Milestone 23.16.5 — Workspace Membership Tests
+
+The next work is to implement comprehensive tests for workspace membership management.
+
+Planned coverage:
+
+1. Unit tests for retrieving workspace members.
+2. Unit tests for adding workspace members.
+3. Unit tests for updating workspace member roles.
+4. Unit tests for removing workspace members.
+5. PostgreSQL integration tests for actual database behavior.
+6. Verification of task unassignment before membership deletion.
+7. Verification of project membership cascade behavior.
+8. Verification of multiple-owner and last-owner protection.
+9. Runtime input validation tests for malformed Server Action arguments.
+
+The test implementation has not yet begun.
+
+### Important workflow
+
+Before writing tests:
+
+- Refresh the latest committed code from GitHub.
+- Review the exact current action implementations.
+- Review existing test conventions.
+- Use the real PostgreSQL integration-test setup.
+- Keep unit and integration tests separate.
+- Avoid duplicating tests that already cover the same behavior.
+
+Continue using the established milestone workflow:
+
+Implement → Verify → Review → Commit → Push → Continue.
+
+---
+
+**Current resume point: Milestone 23.16.5 — Workspace Membership Tests.**

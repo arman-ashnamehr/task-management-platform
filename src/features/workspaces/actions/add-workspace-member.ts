@@ -46,10 +46,14 @@ export async function addWorkspaceMemberAction(
   }
 
   // 2. Validate the workspace ID.
-  if (!UUID_PATTERN.test(workspaceId)) {
+  if (
+    typeof workspaceId !== "string" ||
+    !UUID_PATTERN.test(workspaceId) ||
+    !(formData instanceof FormData)
+  ) {
     return {
       success: false,
-      message: "Invalid workspace.",
+      message: "Invalid workspace or form data.",
     };
   }
 

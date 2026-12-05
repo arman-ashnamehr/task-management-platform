@@ -41,10 +41,21 @@ export async function updateWorkspaceMemberRoleAction(
   }
 
   // 2. Validate untrusted input.
+  if (
+    typeof workspaceId !== "string" ||
+    !UUID_PATTERN.test(workspaceId) ||
+    typeof targetUserId !== "string" ||
+    typeof requestedRole !== "string"
+  ) {
+    return {
+      success: false,
+      message: "Invalid workspace, user, or role.",
+    };
+  }
+
   const normalizedTargetUserId = targetUserId.trim();
 
   if (
-    !UUID_PATTERN.test(workspaceId) ||
     !normalizedTargetUserId ||
     normalizedTargetUserId.length > 255 ||
     (requestedRole !== "ADMIN" && requestedRole !== "MEMBER")

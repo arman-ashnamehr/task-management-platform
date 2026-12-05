@@ -44,13 +44,20 @@ export async function removeProjectMemberAction(
   }
 
   // 2. Validate untrusted input.
+  if (
+    typeof projectId !== "string" ||
+    !UUID_PATTERN.test(projectId) ||
+    typeof targetUserId !== "string"
+  ) {
+    return {
+      success: false,
+      message: "Invalid project or user.",
+    };
+  }
+
   const normalizedTargetUserId = targetUserId.trim();
 
-  if (
-    !UUID_PATTERN.test(projectId) ||
-    !normalizedTargetUserId ||
-    normalizedTargetUserId.length > 255
-  ) {
+  if (!normalizedTargetUserId || normalizedTargetUserId.length > 255) {
     return {
       success: false,
       message: "Invalid project or user.",

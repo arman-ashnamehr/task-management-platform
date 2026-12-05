@@ -40,13 +40,21 @@ export async function removeWorkspaceMemberAction(
   }
 
   // 2. Validate untrusted input.
+  // 2. Validate untrusted input.
+  if (
+    typeof workspaceId !== "string" ||
+    !UUID_PATTERN.test(workspaceId) ||
+    typeof targetUserId !== "string"
+  ) {
+    return {
+      success: false,
+      message: "Invalid workspace or user.",
+    };
+  }
+
   const normalizedTargetUserId = targetUserId.trim();
 
-  if (
-    !UUID_PATTERN.test(workspaceId) ||
-    !normalizedTargetUserId ||
-    normalizedTargetUserId.length > 255
-  ) {
+  if (!normalizedTargetUserId || normalizedTargetUserId.length > 255) {
     return {
       success: false,
       message: "Invalid workspace or user.",
