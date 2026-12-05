@@ -2,12 +2,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
-  getUserProject: vi.fn(),
+
+  transaction: vi.fn(),
 
   select: vi.fn(),
   selectFrom: vi.fn(),
   selectWhere: vi.fn(),
+  selectFor: vi.fn(),
   selectLimit: vi.fn(),
+
+  update: vi.fn(),
+  updateSet: vi.fn(),
+  updateWhere: vi.fn(),
 
   delete: vi.fn(),
   deleteWhere: vi.fn(),
@@ -16,8 +22,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/db", () => ({
   db: {
-    select: mocks.select,
-    delete: mocks.delete,
+    transaction: mocks.transaction,
   },
 }));
 
@@ -25,22 +30,17 @@ vi.mock("@/lib/auth/session", () => ({
   getSession: mocks.getSession,
 }));
 
-vi.mock("@/features/projects/queries/get-user-project", () => ({
-  getUserProject: mocks.getUserProject,
-}));
-
 import { removeProjectMemberAction } from "./remove-project-member";
 
+// -----------------------------------------------------------------------------
+// Test data
+// -----------------------------------------------------------------------------
+
 const projectId = "123e4567-e89b-12d3-a456-426614174000";
+const workspaceId = "workspace-id";
+
 const actorId = "actor-user-id";
 const targetUserId = "target-user-id";
-
-const projectAccess = {
-  id: projectId,
-  workspaceId: "workspace-id",
-  workspaceRole: "OWNER" as const,
-  projectRole: null,
-};
 
 const targetMembership = {
   id: "membership-id",
@@ -54,9 +54,77 @@ const deletedMember = {
   role: "MEMBER" as const,
 };
 
+// -----------------------------------------------------------------------------
+// Helpers
+// -----------------------------------------------------------------------------
+
+/**
+ * Configures the sequential results returned by the SELECT query chain.
+ *
+ * The action performs these queries in order:
+ * 1. Find the project and its workspace.
+ * 2. Lock the workspace row.
+ * 3. Retrieve the actor's workspace membership.
+ * 4. Retrieve the actor's project membership.
+ * 5. Retrieve the target's project membership.
+ */
+function mockSelectResults(results: unknown[][]) {
+  const queue = [...results];
+
+  mocks.selectLimit.mockImplementation(async () => {
+    return queue.shift() ?? [];
+  });
+}
+
+/**
+ * Configures an authenticated actor with the specified workspace
+ * and project roles, plus the target member's project membership.
+ */
+function mockAuthorizedActor({
+  workspaceRole,
+  projectRole,
+  targetRole = "MEMBER",
+}: {
+  workspaceRole: "OWNER" | "ADMIN" | "MEMBER";
+  projectRole: "MANAGER" | "MEMBER" | null;
+  targetRole?: "MANAGER" | "MEMBER";
+}) {
+  const results: unknown[][] = [
+    [{ workspaceId }],
+    [{ id: workspaceId }],
+    [{ role: workspaceRole }],
+    projectRole ? [{ role: projectRole }] : [],
+    [{ ...targetMembership, role: targetRole }],
+  ];
+
+  mockSelectResults(results);
+}
+
+// -----------------------------------------------------------------------------
+// Tests
+// -----------------------------------------------------------------------------
+
 describe("removeProjectMemberAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    const tx = {
+      select: mocks.select,
+      update: mocks.update,
+      delete: mocks.delete,
+    };
+
+    // Default authenticated actor.
+    mocks.getSession.mockResolvedValue({
+      user: {
+        id: actorId,
+      },
+    });
+
+    // Execute the transaction callback using our mocked transaction.
+    mocks.transaction.mockImplementation(async (callback) => {
+      return callback(tx);
+    });
 
     // SELECT query chain.
     mocks.select.mockReturnValue({
@@ -68,10 +136,24 @@ describe("removeProjectMemberAction", () => {
     });
 
     mocks.selectWhere.mockReturnValue({
+      for: mocks.selectFor,
       limit: mocks.selectLimit,
     });
 
-    mocks.selectLimit.mockResolvedValue([targetMembership]);
+    mocks.selectFor.mockReturnValue({
+      limit: mocks.selectLimit,
+    });
+
+    // UPDATE query chain.
+    mocks.update.mockReturnValue({
+      set: mocks.updateSet,
+    });
+
+    mocks.updateSet.mockReturnValue({
+      where: mocks.updateWhere,
+    });
+
+    mocks.updateWhere.mockResolvedValue(undefined);
 
     // DELETE query chain.
     mocks.delete.mockReturnValue({
@@ -84,14 +166,11 @@ describe("removeProjectMemberAction", () => {
 
     mocks.deleteReturning.mockResolvedValue([deletedMember]);
 
-    // Default authenticated actor and project access.
-    mocks.getSession.mockResolvedValue({
-      user: {
-        id: actorId,
-      },
+    // Default scenario: Workspace OWNER removes a project MEMBER.
+    mockAuthorizedActor({
+      workspaceRole: "OWNER",
+      projectRole: null,
     });
-
-    mocks.getUserProject.mockResolvedValue(projectAccess);
   });
 
   it("rejects an unauthenticated user", async () => {
@@ -100,7 +179,7 @@ describe("removeProjectMemberAction", () => {
     const result = await removeProjectMemberAction(projectId, targetUserId);
 
     expect(result.success).toBe(false);
-    expect(mocks.getUserProject).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 
@@ -111,7 +190,7 @@ describe("removeProjectMemberAction", () => {
     );
 
     expect(result.success).toBe(false);
-    expect(mocks.getUserProject).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 
@@ -119,23 +198,25 @@ describe("removeProjectMemberAction", () => {
     const result = await removeProjectMemberAction(projectId, "   ");
 
     expect(result.success).toBe(false);
-    expect(mocks.getUserProject).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 
   it("rejects a user without project access", async () => {
-    mocks.getUserProject.mockResolvedValue(null);
+    mockAuthorizedActor({
+      workspaceRole: "MEMBER",
+      projectRole: null,
+    });
 
     const result = await removeProjectMemberAction(projectId, targetUserId);
 
     expect(result.success).toBe(false);
-    expect(mocks.select).not.toHaveBeenCalled();
+    expect(mocks.select).toHaveBeenCalled();
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 
   it("rejects a Project MEMBER trying to remove another member", async () => {
-    mocks.getUserProject.mockResolvedValue({
-      ...projectAccess,
+    mockAuthorizedActor({
       workspaceRole: "MEMBER",
       projectRole: "MEMBER",
     });
@@ -143,31 +224,16 @@ describe("removeProjectMemberAction", () => {
     const result = await removeProjectMemberAction(projectId, targetUserId);
 
     expect(result.success).toBe(false);
-    expect(mocks.select).not.toHaveBeenCalled();
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 
   it("rejects a target who is not a project member", async () => {
-    mocks.selectLimit.mockResolvedValue([]);
-
-    const result = await removeProjectMemberAction(projectId, targetUserId);
-
-    expect(result.success).toBe(false);
-    expect(mocks.delete).not.toHaveBeenCalled();
-  });
-
-  it("prevents a Project MANAGER from removing another MANAGER", async () => {
-    mocks.getUserProject.mockResolvedValue({
-      ...projectAccess,
-      workspaceRole: "MEMBER",
-      projectRole: "MANAGER",
-    });
-
-    mocks.selectLimit.mockResolvedValue([
-      {
-        ...targetMembership,
-        role: "MANAGER",
-      },
+    mockSelectResults([
+      [{ workspaceId }],
+      [{ id: workspaceId }],
+      [{ role: "OWNER" }],
+      [],
+      [],
     ]);
 
     const result = await removeProjectMemberAction(projectId, targetUserId);
@@ -176,9 +242,21 @@ describe("removeProjectMemberAction", () => {
     expect(mocks.delete).not.toHaveBeenCalled();
   });
 
+  it("prevents a Project MANAGER from removing another MANAGER", async () => {
+    mockAuthorizedActor({
+      workspaceRole: "MEMBER",
+      projectRole: "MANAGER",
+      targetRole: "MANAGER",
+    });
+
+    const result = await removeProjectMemberAction(projectId, targetUserId);
+
+    expect(result.success).toBe(false);
+    expect(mocks.delete).not.toHaveBeenCalled();
+  });
+
   it("allows a Project MANAGER to remove a project MEMBER", async () => {
-    mocks.getUserProject.mockResolvedValue({
-      ...projectAccess,
+    mockAuthorizedActor({
       workspaceRole: "MEMBER",
       projectRole: "MANAGER",
     });
@@ -190,32 +268,54 @@ describe("removeProjectMemberAction", () => {
       member: deletedMember,
     });
 
+    expect(mocks.update).toHaveBeenCalled();
     expect(mocks.delete).toHaveBeenCalled();
   });
 
   it("allows a Workspace OWNER to remove a project MANAGER", async () => {
-    mocks.selectLimit.mockResolvedValue([
-      {
-        ...targetMembership,
-        role: "MANAGER",
-      },
-    ]);
+    mockAuthorizedActor({
+      workspaceRole: "OWNER",
+      projectRole: null,
+      targetRole: "MANAGER",
+    });
 
-    mocks.deleteReturning.mockResolvedValue([
-      {
-        ...deletedMember,
-        role: "MANAGER",
-      },
-    ]);
+    const managerMember = {
+      ...deletedMember,
+      role: "MANAGER",
+    };
+
+    mocks.deleteReturning.mockResolvedValue([managerMember]);
 
     const result = await removeProjectMemberAction(projectId, targetUserId);
 
     expect(result).toEqual({
       success: true,
-      member: {
-        ...deletedMember,
-        role: "MANAGER",
-      },
+      member: managerMember,
+    });
+
+    expect(mocks.update).toHaveBeenCalled();
+    expect(mocks.delete).toHaveBeenCalled();
+  });
+
+  it("allows a Workspace ADMIN to remove a project MANAGER", async () => {
+    mockAuthorizedActor({
+      workspaceRole: "ADMIN",
+      projectRole: null,
+      targetRole: "MANAGER",
+    });
+
+    const managerMember = {
+      ...deletedMember,
+      role: "MANAGER",
+    };
+
+    mocks.deleteReturning.mockResolvedValue([managerMember]);
+
+    const result = await removeProjectMemberAction(projectId, targetUserId);
+
+    expect(result).toEqual({
+      success: true,
+      member: managerMember,
     });
 
     expect(mocks.delete).toHaveBeenCalled();
@@ -233,7 +333,7 @@ describe("removeProjectMemberAction", () => {
   });
 
   it("returns a generic error when the database operation fails", async () => {
-    mocks.selectLimit.mockRejectedValue(
+    mocks.transaction.mockRejectedValue(
       new Error("Database connection details"),
     );
 
@@ -243,6 +343,9 @@ describe("removeProjectMemberAction", () => {
       success: false,
       message: "We couldn't remove this project member. Please try again.",
     });
+
+    expect(mocks.getSession).toHaveBeenCalledOnce();
+    expect(mocks.transaction).toHaveBeenCalledOnce();
 
     expect(JSON.stringify(result)).not.toContain("Database connection details");
   });

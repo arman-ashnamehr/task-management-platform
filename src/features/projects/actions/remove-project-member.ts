@@ -2,11 +2,15 @@
 
 import { and, eq } from "drizzle-orm";
 
-import { db } from "@/lib/db";
-import { projectMember } from "@/lib/db/schema";
-
 import { getSession } from "@/lib/auth/session";
-import { getUserProject } from "@/features/projects/queries/get-user-project";
+import { db } from "@/lib/db";
+import {
+  project,
+  projectMember,
+  task,
+  workspace,
+  workspaceMember,
+} from "@/lib/db/schema";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,7 +43,7 @@ export async function removeProjectMemberAction(
     };
   }
 
-  // 2. Validate the project ID and target user ID.
+  // 2. Validate untrusted input.
   const normalizedTargetUserId = targetUserId.trim();
 
   if (
@@ -54,99 +58,171 @@ export async function removeProjectMemberAction(
   }
 
   try {
-    // 3. Verify the actor's access and retrieve their current roles.
-    const currentProject = await getUserProject({
-      projectId,
-      userId: session.user.id,
-    });
+    const result = await db.transaction(async (tx) => {
+      // 3. Find the workspace that owns this project.
+      const [projectRecord] = await tx
+        .select({
+          workspaceId: project.workspaceId,
+        })
+        .from(project)
+        .where(eq(project.id, projectId))
+        .limit(1);
 
-    if (!currentProject) {
-      return {
-        success: false,
-        message: "Project not found.",
-      };
-    }
+      if (!projectRecord) {
+        return {
+          success: false as const,
+          message: "Project not found.",
+        };
+      }
 
-    // 4. Determine whether the actor can manage membership.
-    const isWorkspaceAdmin =
-      currentProject.workspaceRole === "OWNER" ||
-      currentProject.workspaceRole === "ADMIN";
+      // 4. Lock the workspace.
+      // This coordinates project-member removal with workspace-member removal.
+      const [lockedWorkspace] = await tx
+        .select({
+          id: workspace.id,
+        })
+        .from(workspace)
+        .where(eq(workspace.id, projectRecord.workspaceId))
+        .for("update")
+        .limit(1);
 
-    const isProjectManager = currentProject.projectRole === "MANAGER";
+      if (!lockedWorkspace) {
+        return {
+          success: false as const,
+          message: "Project not found.",
+        };
+      }
 
-    if (!isWorkspaceAdmin && !isProjectManager) {
-      return {
-        success: false,
-        message: "You don't have permission to remove project members.",
-      };
-    }
-
-    // 5. Find the target's existing project membership.
-    const [targetMembership] = await db
-      .select({
-        id: projectMember.id,
-        userId: projectMember.userId,
-        role: projectMember.role,
-      })
-      .from(projectMember)
-      .where(
-        and(
-          eq(projectMember.projectId, projectId),
-          eq(projectMember.userId, normalizedTargetUserId),
-        ),
-      )
-      .limit(1);
-
-    if (!targetMembership) {
-      return {
-        success: false,
-        message: "This user is not a member of the project.",
-      };
-    }
-
-    // 6. Only workspace administrators can remove a MANAGER.
-    if (targetMembership.role === "MANAGER" && !isWorkspaceAdmin) {
-      return {
-        success: false,
-        message: "Only workspace administrators can remove a project manager.",
-      };
-    }
-
-    // 7. Delete the membership.
-    // For a Project MANAGER, the DELETE condition also requires
-    // the target's role to still be MEMBER.
-    const deleteConditions =
-      isWorkspaceAdmin ?
-        and(
-          eq(projectMember.projectId, projectId),
-          eq(projectMember.userId, normalizedTargetUserId),
+      // 5. Read the actor's workspace role from the database.
+      const [actorWorkspaceMembership] = await tx
+        .select({
+          role: workspaceMember.role,
+        })
+        .from(workspaceMember)
+        .where(
+          and(
+            eq(workspaceMember.workspaceId, projectRecord.workspaceId),
+            eq(workspaceMember.userId, session.user.id),
+          ),
         )
-      : and(
-          eq(projectMember.projectId, projectId),
-          eq(projectMember.userId, normalizedTargetUserId),
-          eq(projectMember.role, "MEMBER"),
+        .limit(1);
+
+      if (!actorWorkspaceMembership) {
+        return {
+          success: false as const,
+          message: "Project not found.",
+        };
+      }
+
+      // 6. Read the actor's project role.
+      const [actorProjectMembership] = await tx
+        .select({
+          role: projectMember.role,
+        })
+        .from(projectMember)
+        .where(
+          and(
+            eq(projectMember.projectId, projectId),
+            eq(projectMember.userId, session.user.id),
+          ),
+        )
+        .limit(1);
+
+      const isWorkspaceAdmin =
+        actorWorkspaceMembership.role === "OWNER" ||
+        actorWorkspaceMembership.role === "ADMIN";
+
+      const isProjectManager = actorProjectMembership?.role === "MANAGER";
+
+      if (!isWorkspaceAdmin && !isProjectManager) {
+        return {
+          success: false as const,
+          message: "You don't have permission to remove project members.",
+        };
+      }
+
+      // 7. Find the target's existing project membership.
+      const [targetMembership] = await tx
+        .select({
+          id: projectMember.id,
+          userId: projectMember.userId,
+          role: projectMember.role,
+        })
+        .from(projectMember)
+        .where(
+          and(
+            eq(projectMember.projectId, projectId),
+            eq(projectMember.userId, normalizedTargetUserId),
+          ),
+        )
+        .limit(1);
+
+      if (!targetMembership) {
+        return {
+          success: false as const,
+          message: "This user is not a member of the project.",
+        };
+      }
+
+      // 8. Project managers can remove MEMBER, but not MANAGER.
+      if (targetMembership.role === "MANAGER" && !isWorkspaceAdmin) {
+        return {
+          success: false as const,
+          message:
+            "Only workspace administrators can remove a project manager.",
+        };
+      }
+
+      // 9. Unassign the target from tasks in this project.
+      await tx
+        .update(task)
+        .set({
+          assigneeId: null,
+        })
+        .where(
+          and(
+            eq(task.projectId, projectId),
+            eq(task.assigneeId, normalizedTargetUserId),
+          ),
         );
 
-    const [deletedMember] = await db
-      .delete(projectMember)
-      .where(deleteConditions)
-      .returning({
-        id: projectMember.id,
-        userId: projectMember.userId,
-        role: projectMember.role,
-      });
+      // 10. Delete the project membership.
+      // Keep the MEMBER condition for project managers as a final safeguard.
+      const deleteConditions =
+        isWorkspaceAdmin ?
+          and(
+            eq(projectMember.projectId, projectId),
+            eq(projectMember.userId, normalizedTargetUserId),
+          )
+        : and(
+            eq(projectMember.projectId, projectId),
+            eq(projectMember.userId, normalizedTargetUserId),
+            eq(projectMember.role, "MEMBER"),
+          );
 
-    if (!deletedMember) {
+      const [deletedMember] = await tx
+        .delete(projectMember)
+        .where(deleteConditions)
+        .returning({
+          id: projectMember.id,
+          userId: projectMember.userId,
+          role: projectMember.role,
+        });
+
+      if (!deletedMember) {
+        return {
+          success: false as const,
+          message: "The membership changed or can no longer be removed.",
+        };
+      }
+
       return {
-        success: false,
-        message: "The membership changed or can no longer be removed.",
+        success: true as const,
+        member: deletedMember,
       };
-    }
+    });
 
-    return {
-      success: true,
-      member: deletedMember,
-    };
+    return result;
   } catch {
     return {
       success: false,
