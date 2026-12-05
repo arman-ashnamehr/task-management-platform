@@ -22,6 +22,7 @@ export function WorkspaceNavigation({ workspaceId }: WorkspaceNavigationProps) {
       >
         All workspaces
       </Link>
+      <AppNavLink href={`${workspaceUrl}/members`}>Members</AppNavLink>
     </nav>
   );
 }
