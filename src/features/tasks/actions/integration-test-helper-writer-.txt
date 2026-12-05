@@ -1,0 +1,36 @@
+List of operations for writing a test like this
+
+A. Prepare
+
+Read the action and list every branch: auth, UUID check, validation, project access, assignee rules, insert, catch.
+Write each scenario as a table: actor, assignee, expected result, expected database state.
+Set up a separate test database with migrations applied, and a test environment config.
+Configure Vitest: path aliases (@/), environment, and a setup file.
+
+B. Decide what is real and what is fake
+5. Keep real: the action, validation, queries, and the database.
+6. Mock only what you cannot run in a test, which here is getSession.
+7. Write the mock with vi.hoisted and vi.mock.
+
+C. Build the test world
+8. List the actors you need (owner, admin, member, workspace-only, outsider) and what each one proves.
+9. Generate unique IDs with randomUUID().
+10. In beforeAll, insert data in foreign-key order: users, workspace, workspace members, project, project members.
+11. In beforeEach, reset mocks and set a default logged-in user.
+12. In afterAll, delete the workspace (cascade) and then the users.
+
+D. Write helpers
+13. Write authenticateAs, createFormData, and query helpers that look directly in the database.
+
+E. Write the tests
+14. For each scenario, follow Arrange, Act, Assert.
+15. Check the returned result, then check the database.
+16. For failure cases, assert the exact error and assert that no data was created.
+17. Add a transaction test: force a failure after the first insert and prove the first insert rolled back.
+18. Use it.each when only the input changes.
+
+F. Verify the tests themselves
+19. Run the tests and confirm they pass.
+20. Break the action on purpose (remove the membership check, remove onConflictDoNothing) and confirm the matching test fails. A test that cannot fail proves nothing.
+21. Run the file several times and in random order, and confirm no leftover rows remain.
+22. Run it in CI against a real PostgreSQL container.
