@@ -46,6 +46,7 @@ export function LoginForm() {
         email: data.email,
         password: data.password,
         callbackURL: "/dashboard",
+        rememberMe: true,
       });
 
       if (result.error) {
