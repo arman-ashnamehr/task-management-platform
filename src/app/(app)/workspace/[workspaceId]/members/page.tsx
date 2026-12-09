@@ -6,6 +6,7 @@ import { getWorkspaceMembers } from "@/features/workspaces/queries/get-workspace
 import { getUserWorkspace } from "@/features/workspaces/queries/get-user-workspace";
 import { getSession } from "@/lib/auth/session";
 import { AddWorkspaceMemberForm } from "@/features/workspaces/components/add-workspace-member-form";
+import { UpdateWorkspaceMemberRoleControl } from "@/features/workspaces/components/update-workspace-member-role-control";
 
 export const metadata: Metadata = {
   title: "Workspace Members",
@@ -125,18 +126,31 @@ export default async function WorkspaceMembersPage({
                   </p>
                 </div>
 
-                <span
-                  className={
-                    member.role === "OWNER" ?
-                      "rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-400"
-                    : member.role === "ADMIN" ?
-                      "rounded-full bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-400"
-                    : "rounded-full bg-slate-700 px-3 py-1 text-xs font-medium text-slate-300"
+                {(
+                  currentWorkspace.role === "OWNER" &&
+                  member.userId !== session.user.id &&
+                  member.role !== "OWNER"
+                ) ?
+                  <UpdateWorkspaceMemberRoleControl
+                    key={`${member.userId}-${member.role}`}
+                    workspaceId={workspaceId}
+                    targetUserId={member.userId}
+                    memberName={member.name}
+                    currentRole={member.role}
+                  />
+                : <span
+                    className={
+                      member.role === "OWNER" ?
+                        "rounded-full bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-400"
+                      : member.role === "ADMIN" ?
+                        "rounded-full bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-400"
+                      : "rounded-full bg-slate-700 px-3 py-1 text-xs font-medium text-slate-300"
 
-                  }
-                >
-                  {member.role}
-                </span>
+                    }
+                  >
+                    {member.role}
+                  </span>
+                }
               </div>
             ))}
           </div>
