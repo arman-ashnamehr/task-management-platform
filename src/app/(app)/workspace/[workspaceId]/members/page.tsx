@@ -7,6 +7,7 @@ import { getUserWorkspace } from "@/features/workspaces/queries/get-user-workspa
 import { getSession } from "@/lib/auth/session";
 import { AddWorkspaceMemberForm } from "@/features/workspaces/components/add-workspace-member-form";
 import { UpdateWorkspaceMemberRoleControl } from "@/features/workspaces/components/update-workspace-member-role-control";
+import { RemoveWorkspaceMemberControl } from "@/features/workspaces/components/remove-workspace-member-control";
 
 export const metadata: Metadata = {
   title: "Workspace Members",
@@ -44,7 +45,7 @@ export default async function WorkspaceMembersPage({
   if (!currentWorkspace || !members) {
     notFound();
   }
-
+  const ownerCount = members.filter((member) => member.role === "OWNER").length;
   return (
     <section className="space-y-6">
       <div>
@@ -151,6 +152,17 @@ export default async function WorkspaceMembersPage({
                     {member.role}
                   </span>
                 }
+                {member.userId !== session.user.id &&
+                  ((currentWorkspace.role === "OWNER" &&
+                    (member.role !== "OWNER" || ownerCount > 1)) ||
+                    (currentWorkspace.role === "ADMIN" &&
+                      member.role === "MEMBER")) && (
+                    <RemoveWorkspaceMemberControl
+                      workspaceId={workspaceId}
+                      targetUserId={member.userId}
+                      memberName={member.name}
+                    />
+                  )}
               </div>
             ))}
           </div>
