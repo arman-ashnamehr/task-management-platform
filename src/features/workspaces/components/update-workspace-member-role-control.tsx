@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { updateWorkspaceMemberRoleAction } from "@/features/workspaces/actions/update-workspace-member-role";
@@ -30,11 +30,6 @@ export function UpdateWorkspaceMemberRoleControl({
   const [isPending, startTransition] = useTransition();
 
   const hasRoleChanged = requestedRole !== currentRole;
-
-  // Keep the local selection synchronized with refreshed server data.
-  useEffect(() => {
-    setRequestedRole(currentRole);
-  }, [currentRole]);
 
   function handleUpdateRole() {
     if (!hasRoleChanged || isPending) return;
