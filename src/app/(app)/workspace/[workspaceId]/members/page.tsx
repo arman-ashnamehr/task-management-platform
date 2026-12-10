@@ -8,6 +8,7 @@ import { getSession } from "@/lib/auth/session";
 import { AddWorkspaceMemberForm } from "@/features/workspaces/components/add-workspace-member-form";
 import { UpdateWorkspaceMemberRoleControl } from "@/features/workspaces/components/update-workspace-member-role-control";
 import { RemoveWorkspaceMemberControl } from "@/features/workspaces/components/remove-workspace-member-control";
+import { LeaveWorkspaceControl } from "@/features/workspaces/components/leave-workspace-control";
 
 export const metadata: Metadata = {
   title: "Workspace Members",
@@ -62,7 +63,13 @@ export default async function WorkspaceMembersPage({
           <h1 className="mt-2 text-3xl font-bold text-white">
             Workspace Members
           </h1>
-
+          <div className="flex justify-end">
+            <LeaveWorkspaceControl
+              workspaceId={workspaceId}
+              currentRole={currentWorkspace.role}
+              ownerCount={ownerCount}
+            />
+          </div>
           <p className="mt-2 text-sm text-slate-400">
             Manage the people who have access to this workspace.
           </p>
