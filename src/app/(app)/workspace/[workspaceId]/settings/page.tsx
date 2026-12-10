@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { WorkspaceSettingsForm } from "@/features/workspaces/components/workspace-settings-form";
 import { getSession } from "@/lib/auth/session";
 import { getUserWorkspace } from "@/features/workspaces/queries/get-user-workspace";
+import { DeleteWorkspaceControl } from "@/features/workspaces/components/delete-workspace-control";
 
 type WorkspaceSettingsPageProps = {
   params: Promise<{
@@ -86,6 +87,34 @@ export default async function WorkspaceSettingsPage({
           </div>
         }
       </section>
+      {currentWorkspace.role === "OWNER" && (
+        <section className="space-y-6 rounded-lg border border-red-900/60 bg-red-950/10 p-6">
+          <div>
+            <h2 className="text-lg font-medium text-red-400">Danger zone</h2>
+
+            <p className="mt-1 text-sm text-slate-400">
+              Permanently delete this workspace and all of its associated data.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-white">
+              Delete this workspace
+            </p>
+
+            <p className="text-sm text-slate-400">
+              This action permanently deletes the workspace, its projects,
+              tasks, and memberships. This cannot be undone. Other users&apos;
+              accounts will not be deleted.
+            </p>
+          </div>
+
+          <DeleteWorkspaceControl
+            workspaceId={workspaceId}
+            workspaceName={currentWorkspace.name}
+          />
+        </section>
+      )}
     </main>
   );
 }

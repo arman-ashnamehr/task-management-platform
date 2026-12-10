@@ -136,27 +136,7 @@ export async function leaveWorkspaceAction(
             ),
           ),
         );
-      const test = await tx
-        .update(task)
-        .set({
-          assigneeId: null,
-        })
-        .where(
-          and(
-            eq(task.assigneeId, session.user.id),
-            inArray(
-              task.projectId,
-              tx
-                .select({
-                  id: project.id,
-                })
-                .from(project)
-                .where(eq(project.workspaceId, workspaceId)),
-            ),
-          ),
-        )
-        .toSQL();
-      console.log("fefeeeeeee", test);
+
       // 7. Delete the user's workspace membership.
       // Project memberships are removed through the existing cascade FK.
       const [deletedMembership] = await tx
