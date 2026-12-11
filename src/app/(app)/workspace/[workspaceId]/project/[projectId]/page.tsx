@@ -68,7 +68,10 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   if (currentProject.workspaceId !== workspaceId) {
     notFound();
   }
-
+  const canEditProject =
+    currentProject.workspaceRole === "OWNER" ||
+    currentProject.workspaceRole === "ADMIN" ||
+    currentProject.projectRole === "MANAGER";
   const isWorkspaceAdmin =
     currentProject.workspaceRole === "OWNER" ||
     currentProject.workspaceRole === "ADMIN";
@@ -83,7 +86,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
 
   return (
     <section className="space-y-8">
-      <div>
+      <div className="">
         <Link
           href={`/workspace/${workspaceId}`}
           className="text-sm text-slate-400 transition hover:text-white"
@@ -91,16 +94,26 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           ← Back to workspace
         </Link>
 
-        <div className="mt-5">
-          <p className="text-sm text-slate-400">Project</p>
+        <div className="flex justify-between items-center mt-5">
+          <div>
+            <p className="text-sm text-slate-400">Project</p>
 
-          <h1 className="mt-2 text-3xl font-bold text-white">
-            {currentProject.name}
-          </h1>
+            <h1 className="mt-2 text-3xl font-bold text-white">
+              {currentProject.name}
+            </h1>
 
-          <p className="mt-2 text-sm text-slate-400">
-            {currentProject.description || "No description provided."}
-          </p>
+            <p className="mt-2 text-sm text-slate-400">
+              {currentProject.description || "No description provided."}
+            </p>
+          </div>
+          {canEditProject && (
+            <Link
+              href={`/workspace/${workspaceId}/project/${projectId}/settings`}
+              className="rounded-md border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-800"
+            >
+              Project settings
+            </Link>
+          )}
         </div>
       </div>
 
