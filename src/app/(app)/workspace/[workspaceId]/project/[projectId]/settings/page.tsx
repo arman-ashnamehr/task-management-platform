@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ProjectSettingsForm } from "@/features/projects/components/project-settings-form";
 import { getUserProject } from "@/features/projects/queries/get-user-project";
 import { getSession } from "@/lib/auth/session";
+import { DeleteProjectControl } from "@/features/projects/components/delete-project-control";
 
 type ProjectSettingsPageProps = {
   params: Promise<{
@@ -31,6 +32,9 @@ export default async function ProjectSettingsPage({
   if (!currentProject || currentProject.workspaceId !== workspaceId) {
     notFound();
   }
+  const canDelete =
+    currentProject.workspaceRole === "OWNER" ||
+    currentProject.workspaceRole === "ADMIN";
 
   const canEdit =
     currentProject.workspaceRole === "OWNER" ||
@@ -90,6 +94,13 @@ export default async function ProjectSettingsPage({
           </div>
         }
       </section>
+      {canDelete && (
+        <DeleteProjectControl
+          workspaceId={workspaceId}
+          projectId={projectId}
+          projectName={currentProject.name}
+        />
+      )}
     </div>
   );
 }

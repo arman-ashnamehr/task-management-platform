@@ -45,12 +45,12 @@ export function ProjectSettingsForm({
         if (!result.success) {
           if ("errors" in result) {
             setNameError(
-              result.errors.find((error) => error.path[0] === "name")
+              result.errors?.find((error) => error.path[0] === "name")
                 ?.message ?? "",
             );
 
             setDescriptionError(
-              result.errors.find((error) => error.path[0] === "description")
+              result.errors?.find((error) => error.path[0] === "description")
                 ?.message ?? "",
             );
           }
