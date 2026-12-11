@@ -1,11 +1,23 @@
 import { getProjectTasks } from "@/features/tasks/queries/get-project-tasks";
+import { EditTaskForm } from "./edit-task-form";
 
 type ProjectTask = NonNullable<
   Awaited<ReturnType<typeof getProjectTasks>>
 >[number];
 
+type TaskAssigneeOption = {
+  userId: string;
+  name: string;
+  email: string;
+};
+
 type TaskListItemProps = {
   task: ProjectTask;
+  workspaceId: string;
+  projectId: string;
+  assignees: TaskAssigneeOption[];
+  canEditAnyTask: boolean;
+  currentUserId: string;
 };
 
 const statusLabels: Record<ProjectTask["status"], string> = {
@@ -22,7 +34,16 @@ const priorityStyles: Record<ProjectTask["priority"], string> = {
   URGENT: "bg-red-500/10 text-red-400",
 };
 
-export function TaskListItem({ task }: TaskListItemProps) {
+export function TaskListItem({
+  task,
+  workspaceId,
+  projectId,
+  assignees,
+  canEditAnyTask,
+  currentUserId,
+}: TaskListItemProps) {
+  const canEdit = canEditAnyTask || task.assigneeId === currentUserId;
+
   return (
     <article className="space-y-3 py-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -49,25 +70,36 @@ export function TaskListItem({ task }: TaskListItemProps) {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
-        <p>
-          Assignee:{" "}
-          <span className="text-slate-300">
-            {task.assigneeName ?? "Unassigned"}
-          </span>
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
+          <p>
+            Assignee:{" "}
+            <span className="text-slate-300">
+              {task.assigneeName ?? "Unassigned"}
+            </span>
+          </p>
 
-        <p>
-          Due date:{" "}
-          {task.dueDate ?
-            <time dateTime={task.dueDate.toISOString()}>
-              {new Intl.DateTimeFormat("en-US", {
-                dateStyle: "medium",
-                timeZone: "UTC",
-              }).format(task.dueDate)}
-            </time>
-          : <span className="text-slate-300">Not set</span>}
-        </p>
+          <p>
+            Due date:{" "}
+            {task.dueDate ?
+              <time dateTime={task.dueDate.toISOString()}>
+                {new Intl.DateTimeFormat("en-US", {
+                  dateStyle: "medium",
+                  timeZone: "UTC",
+                }).format(task.dueDate)}
+              </time>
+            : <span className="text-slate-300">Not set</span>}
+          </p>
+        </div>
+
+        {canEdit && (
+          <EditTaskForm
+            workspaceId={workspaceId}
+            projectId={projectId}
+            task={task}
+            assignees={assignees}
+          />
+        )}
       </div>
     </article>
   );

@@ -78,3 +78,10 @@ export const createTaskSchema = z.object({
 });
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
+
+// Task updates use the same validation rules as task creation.
+// Keeping one source of truth prevents the two workflows
+// from accepting different task data.
+export const updateTaskSchema = createTaskSchema;
+
+export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;

@@ -3,11 +3,29 @@ import { TaskListItem } from "./task-list-item";
 
 type ProjectTasks = NonNullable<Awaited<ReturnType<typeof getProjectTasks>>>;
 
-type ProjectTasksListProps = {
-  tasks: ProjectTasks;
+type TaskAssigneeOption = {
+  userId: string;
+  name: string;
+  email: string;
 };
 
-export function ProjectTasksList({ tasks }: ProjectTasksListProps) {
+type ProjectTasksListProps = {
+  tasks: ProjectTasks;
+  workspaceId: string;
+  projectId: string;
+  assignees: TaskAssigneeOption[];
+  canEditAnyTask: boolean;
+  currentUserId: string;
+};
+
+export function ProjectTasksList({
+  tasks,
+  workspaceId,
+  projectId,
+  assignees,
+  canEditAnyTask,
+  currentUserId,
+}: ProjectTasksListProps) {
   if (tasks.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-slate-700 p-8 text-center">
@@ -23,7 +41,15 @@ export function ProjectTasksList({ tasks }: ProjectTasksListProps) {
   return (
     <div className="divide-y divide-slate-800">
       {tasks.map((task) => (
-        <TaskListItem key={task.id} task={task} />
+        <TaskListItem
+          key={task.id}
+          task={task}
+          workspaceId={workspaceId}
+          projectId={projectId}
+          assignees={assignees}
+          canEditAnyTask={canEditAnyTask}
+          currentUserId={currentUserId}
+        />
       ))}
     </div>
   );

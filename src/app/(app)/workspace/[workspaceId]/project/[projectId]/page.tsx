@@ -83,7 +83,8 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
     isWorkspaceAdmin ?
       `Workspace ${currentProject.workspaceRole}`
     : `Project ${currentProject.projectRole}`;
-
+  const canEditAnyTask =
+    isWorkspaceAdmin || currentProject.projectRole === "MANAGER";
   return (
     <section className="space-y-8">
       <div className="">
@@ -149,7 +150,18 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
             <h3 className="mb-2 font-semibold text-white">Project tasks</h3>
 
-            <ProjectTasksList tasks={tasks} />
+            <ProjectTasksList
+              tasks={tasks}
+              workspaceId={workspaceId}
+              projectId={projectId}
+              assignees={taskAssignees.map(({ userId, name, email }) => ({
+                userId,
+                name,
+                email,
+              }))}
+              canEditAnyTask={canEditAnyTask}
+              currentUserId={session.user.id}
+            />
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6">
