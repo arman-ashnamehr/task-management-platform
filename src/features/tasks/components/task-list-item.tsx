@@ -1,5 +1,6 @@
 import { getProjectTasks } from "@/features/tasks/queries/get-project-tasks";
 import { EditTaskForm } from "./edit-task-form";
+import { DeleteTaskControl } from "./delete-task-control";
 
 type ProjectTask = NonNullable<
   Awaited<ReturnType<typeof getProjectTasks>>
@@ -92,14 +93,29 @@ export function TaskListItem({
           </p>
         </div>
 
-        {canEdit && (
-          <EditTaskForm
-            workspaceId={workspaceId}
-            projectId={projectId}
-            task={task}
-            assignees={assignees}
-          />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Notice that we reuse canEdit.
+
+              That's intentional: the deletion policy we agreed on uses exactly the same role and assignment
+              rules as editing. The Server Action still independently checks authorization. */}
+          {canEdit && (
+            <EditTaskForm
+              workspaceId={workspaceId}
+              projectId={projectId}
+              task={task}
+              assignees={assignees}
+            />
+          )}
+
+          {canEdit && (
+            <DeleteTaskControl
+              workspaceId={workspaceId}
+              projectId={projectId}
+              taskId={task.id}
+              taskTitle={task.title}
+            />
+          )}
+        </div>
       </div>
     </article>
   );

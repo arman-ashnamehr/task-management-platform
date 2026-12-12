@@ -213,8 +213,7 @@ export async function updateTaskAction(
         }
       }
 
-      const dueDate =
-        input.dueDate ? new Date(`${input.dueDate}T00:00:00.000Z`) : null;
+      const dueDate = input.dueDate ?? null;
 
       await tx
         .update(task)
