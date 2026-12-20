@@ -1,6 +1,9 @@
 /**Calling betterAuth() creates our configured authentication instance.
  * This instance is what other parts of our application will use to communicate with the authentication system. */
 import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
+import { oauthProvider } from "@better-auth/oauth-provider";
+
 /**This is the bridge between Better Auth and Drizzle. */
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { db } from "@/lib/db";
@@ -14,6 +17,30 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+
+  // Prevent session JWTs from being exposed as OAuth access tokens.
+  disabledPaths: ["/token"],
+
+  plugins: [
+    //jwt() enables JWT signing for OAuth access tokens.
+    jwt({
+      disableSettingJwtHeader: true,
+    }),
+    //activates the OAuth authorization server.
+    oauthProvider({
+      loginPage: "/login",
+      consentPage: "/oauth/consent",
+
+      scopes: [
+        "openid",
+        //allows refresh-token requests.
+        "offline_access",
+        "workspaces:read",
+        "projects:read",
+        "tasks:read",
+      ],
+    }),
+  ],
 });
 //This is our initial authentication configuration
 
