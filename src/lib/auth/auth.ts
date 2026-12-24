@@ -30,7 +30,28 @@ export const auth = betterAuth({
     oauthProvider({
       loginPage: "/login",
       consentPage: "/oauth/consent",
+      allowInsecureRedirectUri: (url) =>
+        process.env.NODE_ENV !== "production" &&
+        url.origin === "http://localhost:3001",
+      resources: [
+        {
+          //Identifies the TaskFlow MCP resource
+          identifier: "http://localhost:3000/api/mcp",
+          // Human-readable resource name
+          name: "TaskFlow MCP API",
+          // Restricts permissions available for this resource
+          allowedScopes: [
+            "openid",
+            "offline_access",
+            "workspaces:read",
+            "projects:read",
+            "tasks:read",
+          ],
 
+          // Access tokens expire after five minutes.
+          accessTokenTtl: 300,
+        },
+      ],
       scopes: [
         "openid",
         //allows refresh-token requests.
