@@ -1,4 +1,9 @@
 {
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    }
+  },
   "name": "task-managemenet-platform",
   "version": "0.1.0",
   "private": true,
@@ -23,9 +28,11 @@
     "@better-auth/drizzle-adapter": "^1.7.27",
     "@better-auth/oauth-provider": "^1.7.27",
     "@hookform/resolvers": "^7.0.6",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "better-auth": "^1.7.27",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
+    "jose": "^6.2.18",
     "next": "16.4.6",
     "postgres": "^4.1.1",
     "react": "19.3.0",

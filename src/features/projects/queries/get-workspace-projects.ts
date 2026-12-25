@@ -1,7 +1,7 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, or } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { project, workspaceMember } from "@/lib/db/schema";
+import { project, projectMember, workspaceMember } from "@/lib/db/schema";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -31,12 +31,26 @@ export async function getWorkspaceProjects({
     .from(project)
     .innerJoin(
       workspaceMember,
-      eq(project.workspaceId, workspaceMember.workspaceId),
+      and(
+        eq(workspaceMember.workspaceId, project.workspaceId),
+        eq(workspaceMember.userId, userId),
+      ),
+    )
+    .leftJoin(
+      projectMember,
+      and(
+        eq(projectMember.projectId, project.id),
+        eq(projectMember.userId, userId),
+      ),
     )
     .where(
       and(
         eq(project.workspaceId, workspaceId),
-        eq(workspaceMember.userId, userId),
+        or(
+          eq(workspaceMember.role, "OWNER"),
+          eq(workspaceMember.role, "ADMIN"),
+          isNotNull(projectMember.id),
+        ),
       ),
     )
     .orderBy(desc(project.createdAt));

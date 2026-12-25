@@ -4,7 +4,6 @@
 - Displays the destination to which authorization will be returned. */
 
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { verifyOAuthQueryParams } from "@better-auth/oauth-provider";
 
 import { auth } from "@/lib/auth/auth";
